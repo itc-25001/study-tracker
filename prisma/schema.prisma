@@ -1,0 +1,18 @@
+
+generator client {
+  provider = "prisma-client"
+  output   = "../generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+model StudyRecord {
+  id           Int      @id @default(autoincrement())
+  subject      String
+  studyContent String   @db.Text
+  studyDate    DateTime @db.Date
+  minutes      Int
+  createdAt    DateTime @default(now())
+}

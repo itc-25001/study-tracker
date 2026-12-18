@@ -1,69 +1,175 @@
-import Image from "next/image";
+
+"use client";
+
+import { useEffect, useState } from "react";
 
 export default function Home() {
+  const [records, setRecords] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
+
+  useEffect(() => {
+    const controller = new AbortController();
+
+    async function loadRecords() {
+      try {
+        const response = await fetch("/api/records", {
+          cache: "no-store",
+          signal: controller.signal,
+        });
+
+        if (!response.ok) {
+          throw new Error("学習記録の取得に失敗しました");
+        }
+
+        const data = await response.json();
+        setRecords(data);
+      } catch (err) {
+        if (err.name !== "AbortError") {
+          setError(err.message);
+        }
+      } finally {
+        if (!controller.signal.aborted) {
+          setLoading(false);
+        }
+      }
+    }
+
+    loadRecords();
+
+    return () => controller.abort();
+  }, []);
+
+  async function addRecord(event) {
+    event.preventDefault();
+
+    if (saving) return;
+
+    const form = event.currentTarget;
+    const formData = new FormData(form);
+
+    const newRecord = {
+      subject: String(formData.get("subject")).trim(),
+      studyContent: String(formData.get("studyContent")).trim(),
+      studyDate: String(formData.get("studyDate")),
+      minutes: Number(formData.get("minutes")),
+    };
+
+    setSaving(true);
+    setError("");
+
+    try {
+      const response = await fetch("/api/records", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify(newRecord),
+      });
+
+      const result = await response.json();
+
+      if (!response.ok) {
+        throw new Error(result.error || "登録に失敗しました");
+      }
+
+      setRecords((prev) => [result, ...prev]);
+      form.reset();
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setSaving(false);
+    }
+  }
+
   return (
-    <div className="flex flex-col flex-1 items-center justify-center bg-zinc-50 font-sans dark:bg-black">
-      <main className="flex flex-1 w-full max-w-3xl flex-col items-center justify-between py-32 px-16 bg-white dark:bg-black sm:items-start">
-        <Image
-          className="dark:invert h-5 w-[100px]"
-          src="/next.svg"
-          alt="Next.js logo"
-          width={100}
-          height={20}
-          priority
+    <main style={{ padding: "40px" }}>
+      <h1>Study Tracker</h1>
+      <p>学習記録・復習管理システム</p>
+
+      <h2>学習記録の登録</h2>
+
+      <form onSubmit={addRecord}>
+        <label htmlFor="subject">学習科目</label>
+        <input
+          id="subject"
+          name="subject"
+          type="text"
+          maxLength={100}
+          required
         />
-        <div className="flex flex-col items-center gap-6 text-center sm:items-start sm:text-left">
-          <h1 className="max-w-xs text-3xl font-semibold leading-10 tracking-tight text-black dark:text-zinc-50">
-            To get started, edit the{" "}
-            <code className="rounded bg-black/[.06] px-1.5 py-0.5 font-mono text-[0.9em] dark:bg-white/[.08]">
-              page.js
-            </code>{" "}
-            file.
-          </h1>
-          <p className="max-w-md text-lg leading-8 text-zinc-600 dark:text-zinc-400">
-            Looking for a starting point or more instructions? Head over to{" "}
-            <a
-              href="https://vercel.com/templates?framework=next.js&utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Templates
-            </a>{" "}
-            or the{" "}
-            <a
-              href="https://nextjs.org/learn?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Learning
-            </a>{" "}
-            center.
-          </p>
+
+        <label htmlFor="studyContent">学習内容</label>
+        <textarea
+          id="studyContent"
+          name="studyContent"
+          required
+        />
+
+        <label htmlFor="studyDate">学習日</label>
+        <input
+          id="studyDate"
+          name="studyDate"
+          type="date"
+          required
+        />
+
+        <label htmlFor="minutes">学習時間（分）</label>
+        <input
+          id="minutes"
+          name="minutes"
+          type="number"
+          min="1"
+          max="1440"
+          required
+        />
+
+        <button type="submit" disabled={saving}>
+          {saving ? "登録中..." : "登録"}
+        </button>
+      </form>
+
+      {error && (
+        <p role="alert" style={{ color: "red" }}>
+          {error}
+        </p>
+      )}
+
+      <h2>今日の復習リスト</h2>
+      <p>現在、復習予定はありません。</p>
+
+      <h2>学習記録一覧</h2>
+
+      {loading ? (
+        <p>読み込み中...</p>
+      ) : records.length === 0 ? (
+        <p>学習記録がまだありません。</p>
+      ) : (
+        <div style={{ overflowX: "auto" }}>
+          <table>
+            <thead>
+            <tr>
+              <th>科目</th>
+              <th>学習内容</th>
+              <th>学習日</th>
+              <th>学習時間</th>
+            </tr>
+            </thead>
+
+            <tbody>
+            {records.map((record) => (
+              <tr key={record.id}>
+                <td>{record.subject}</td>
+                <td>{record.studyContent}</td>
+                <td>{record.studyDate.slice(0, 10)}</td>
+                <td>{record.minutes}分</td>
+              </tr>
+            ))}
+            </tbody>
+          </table>
         </div>
-        <div className="flex flex-col gap-4 text-base font-medium sm:flex-row">
-          <a
-            className="flex h-12 w-full items-center justify-center gap-2 rounded-full bg-foreground px-5 text-background transition-colors hover:bg-[#383838] dark:hover:bg-[#ccc] md:w-[158px]"
-            href="https://vercel.com/new?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            <Image
-              className="dark:invert h-[14px] w-4"
-              src="/vercel.svg"
-              alt="Vercel logomark"
-              width={16}
-              height={14}
-            />
-            Deploy Now
-          </a>
-          <a
-            className="flex h-12 w-full items-center justify-center rounded-full border border-solid border-black/[.08] px-5 transition-colors hover:border-transparent hover:bg-black/[.04] dark:border-white/[.145] dark:hover:bg-[#1a1a1a] md:w-[158px]"
-            href="https://nextjs.org/docs?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            Documentation
-          </a>
-        </div>
-      </main>
-    </div>
+      )}
+    </main>
   );
 }
